@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#060814">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Stepper</title>
+<style>
+:root{
+  --text:#f5f5f7;--muted:rgba(235,235,245,.62);--faint:rgba(235,235,245,.34);--line:rgba(255,255,255,.08);
+  --blue:#0a84ff;--cyan:#64d2ff;--green:#30d158;--red:#ff453a;--orange:#ff9f0a;
+  --spring:cubic-bezier(.34,1.56,.64,1);--ease:cubic-bezier(.22,1,.36,1);
+}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html{background:#060814}
+body{margin:0;min-height:100vh;color:var(--text);
+  font:15px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","Helvetica Neue",system-ui,"Segoe UI",Roboto,sans-serif;
+  -webkit-font-smoothing:antialiased;letter-spacing:-.01em;overflow-x:hidden;overflow-x:clip}
+html{overflow-x:hidden;overflow-x:clip}
+
+/* Achtergrond: kleur waar het glas doorheen breekt */
+.bg{position:fixed;inset:0;z-index:-1;overflow:hidden;contain:strict;background:radial-gradient(120% 90% at 50% 0%,#101a3d 0%,#060814 62%)}
+.orb{position:absolute;border-radius:50%}
+.o1{width:62vmax;height:62vmax;left:-22vmax;top:-22vmax;background:radial-gradient(circle,rgba(31,92,255,.75) 0%,transparent 62%)}
+.o2{width:52vmax;height:52vmax;right:-20vmax;top:12vh;background:radial-gradient(circle,rgba(162,56,255,.6) 0%,transparent 62%)}
+.o3{width:58vmax;height:58vmax;left:8vw;bottom:-32vmax;background:radial-gradient(circle,rgba(0,179,164,.55) 0%,transparent 62%)}
+.o4{width:30vmax;height:30vmax;right:4vw;bottom:4vh;background:radial-gradient(circle,rgba(255,106,61,.35) 0%,transparent 62%)}
+button,input,label{touch-action:manipulation}
+
+.app{max-width:1080px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 22px) 16px calc(env(safe-area-inset-bottom) + 132px)}
+.top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin:6px 6px 18px}
+.top p{margin:0;font-size:14px;color:var(--muted)}
+h1{margin:0;font-size:34px;line-height:1.05;font-weight:700;letter-spacing:-.035em}
+.grid{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:880px){.grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}.span{grid-column:1/-1}}
+
+/* Liquid glass */
+.glass{position:relative;border-radius:30px;isolation:isolate;
+  background:linear-gradient(160deg,rgba(255,255,255,.14),rgba(255,255,255,.045) 45%,rgba(255,255,255,.075));
+  -webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.32),inset 0 -1px 0 rgba(255,255,255,.04),0 1px 2px rgba(0,0,0,.25),0 24px 60px -20px rgba(0,0,0,.6)}
+.glass::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;pointer-events:none;
+  background:linear-gradient(150deg,rgba(255,255,255,.55),rgba(255,255,255,.08) 30%,rgba(255,255,255,0) 55%,rgba(255,255,255,.2));
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
+/* Lichte weergave: zelfde uiterlijk zonder live vervaging, voor telefoons die het glas niet trekken */
+.lite .glass{-webkit-backdrop-filter:none;backdrop-filter:none;background:linear-gradient(160deg,rgba(52,58,92,.92),rgba(24,28,52,.94))}
+.lite .dot.go{animation:none}
+
+.card{padding:20px}
+.card>header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+h2{margin:0;font-size:19px;font-weight:650;letter-spacing:-.02em}
+.sub{margin:2px 0 0;font-size:13.5px;color:var(--muted)}
+.lbl{display:block;font-size:13px;font-weight:600;color:var(--muted);margin:18px 6px 8px}
+.mt{margin-top:14px}
+.full{width:100%}
+.dis{opacity:.38;pointer-events:none}
+.seg,.num,#accBox{transition:opacity .3s var(--ease)}
+
+/* Knoppen */
+.btn{appearance:none;-webkit-appearance:none;border:0;margin:0;font:inherit;font-size:15px;font-weight:600;color:var(--text);
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:14px 18px;border-radius:99px;
+  background:rgba(255,255,255,.10);cursor:pointer;user-select:none;-webkit-user-select:none;touch-action:manipulation;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.22),inset 0 0 0 1px rgba(255,255,255,.06),0 6px 18px -8px rgba(0,0,0,.5);
+  transition:transform .45s var(--spring),background .25s var(--ease),box-shadow .3s var(--ease),opacity .25s}
+@media(hover:hover){.btn:hover{background:rgba(255,255,255,.16)}}
+.btn:active,.btn.pressed{transform:scale(.94);transition-duration:.12s}
+.btn:focus-visible,.chip:focus-visible,.seg button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.btn svg{width:20px;height:20px;flex:none}
+.btn.lg{padding:17px 18px;font-size:16px}
+.btn.pri{background:linear-gradient(180deg,#409cff,#0a74ff);box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 10px 26px -8px rgba(10,132,255,.75)}
+.btn.red{background:linear-gradient(180deg,#ff6259,#e5352b);box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 10px 26px -8px rgba(255,69,58,.7)}
+.btn.on{background:rgba(10,132,255,.38);box-shadow:inset 0 1px 0 rgba(255,255,255,.3),0 0 0 1.5px rgba(100,210,255,.75),0 0 28px -4px rgba(10,132,255,.85)}
+.btn:disabled{opacity:.38;pointer-events:none;box-shadow:none}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.ccw{transform:scaleX(-1)}
+
+/* Gesegmenteerde keuze */
+.seg{position:relative;display:flex;padding:3px;border-radius:99px;background:rgba(0,0,0,.24);
+  box-shadow:inset 0 1px 2px rgba(0,0,0,.35),inset 0 0 0 1px rgba(255,255,255,.05)}
+.seg .thumb{position:absolute;top:3px;bottom:3px;left:0;width:0;opacity:0;border-radius:99px;
+  background:linear-gradient(180deg,rgba(255,255,255,.3),rgba(255,255,255,.16));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.42),0 4px 14px -2px rgba(0,0,0,.4);
+  transition:transform .55s var(--spring),width .55s var(--spring),opacity .3s}
+.seg button{position:relative;z-index:1;flex:1;min-width:0;border:0;background:none;font:inherit;font-size:13.5px;font-weight:600;
+  color:var(--muted);padding:9px 8px;border-radius:99px;cursor:pointer;transition:color .3s;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.seg button.on{color:var(--text)}
+
+/* Getalinvoer met - en + */
+.num{display:flex;align-items:center;gap:6px;padding:5px;border-radius:22px;background:rgba(0,0,0,.22);
+  box-shadow:inset 0 1px 2px rgba(0,0,0,.35),inset 0 0 0 1px rgba(255,255,255,.05)}
+.num input{flex:1;min-width:0;width:100%;background:none;border:0;outline:0;color:var(--text);font:inherit;
+  font-size:28px;font-weight:600;text-align:center;font-variant-numeric:tabular-nums;letter-spacing:-.03em}
+.num .u{font-size:14px;color:var(--muted);font-weight:500;margin-right:4px;white-space:nowrap}
+.ib{width:46px;height:46px;padding:0;border-radius:50%;font-size:24px;font-weight:400;flex:none}
+.num.sm input{font-size:20px}
+.num.sm .ib{width:36px;height:36px;font-size:20px}
+
+/* Snelkeuzes */
+.chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px;margin:12px -2px 0}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;border:0;font:inherit;font-size:13.5px;font-weight:600;color:var(--text);padding:8px 14px;border-radius:99px;
+  background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 1px rgba(255,255,255,.07);cursor:pointer;
+  transition:transform .4s var(--spring),background .2s}
+.chip:active{transform:scale(.9);background:rgba(255,255,255,.2)}
+
+.hint{font-size:13.5px;color:var(--muted);margin:10px 6px 0;min-height:19px;font-variant-numeric:tabular-nums}
+.hint.warn{color:var(--orange)}
+
+/* Schuifjes */
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:34px;background:transparent;margin:6px 0 0;--p:50%;cursor:pointer}
+input[type=range]:focus{outline:0}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:99px;
+  background:linear-gradient(90deg,#64d2ff 0,#0a84ff var(--p),rgba(255,255,255,.14) var(--p))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;margin-top:-11px;border-radius:50%;background:#fff;
+  box-shadow:0 3px 10px rgba(0,0,0,.35),0 0 0 .5px rgba(0,0,0,.08);transition:transform .35s var(--spring)}
+input[type=range]:active::-webkit-slider-thumb{transform:scale(1.14)}
+input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 3px var(--cyan)}
+input[type=range]::-moz-range-track{height:6px;border-radius:99px;background:rgba(255,255,255,.14)}
+input[type=range]::-moz-range-progress{height:6px;border-radius:99px;background:linear-gradient(90deg,#64d2ff,#0a84ff)}
+input[type=range]::-moz-range-thumb{width:28px;height:28px;border:0;border-radius:50%;background:#fff;box-shadow:0 3px 10px rgba(0,0,0,.35)}
+.scale{display:flex;justify-content:space-between;font-size:12px;color:var(--faint);margin:0 4px}
+.readout{display:flex;align-items:baseline;gap:6px;margin:0 6px}
+.readout b{font-size:46px;font-weight:600;letter-spacing:-.045em;font-variant-numeric:tabular-nums;line-height:1.05}
+.readout span{color:var(--muted);font-weight:500}
+.readout.sm b{font-size:28px}
+
+/* Schakelaars */
+.tg{position:relative;display:inline-block;width:51px;height:31px;flex:none;cursor:pointer}
+.tg input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+.tg span{position:absolute;inset:0;border-radius:99px;background:rgba(120,120,128,.38);pointer-events:none;
+  box-shadow:inset 0 0 0 .5px rgba(255,255,255,.08);transition:background .3s var(--ease)}
+.tg span::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:99px;background:#fff;
+  box-shadow:0 3px 8px rgba(0,0,0,.25),0 1px 1px rgba(0,0,0,.12);transition:transform .45s var(--spring),width .3s var(--ease)}
+.tg input:checked+span{background:var(--green)}
+.tg input:checked+span::after{transform:translateX(20px)}
+.tg:active span::after{width:33px}
+.tg:active input:checked+span::after{transform:translateX(14px)}
+.tg input:focus-visible+span{box-shadow:0 0 0 2px var(--cyan)}
+
+/* Lijsten */
+.list{border-radius:22px;background:rgba(0,0,0,.16);padding:2px 16px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.04)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:54px;padding:9px 0}
+.row+.row{border-top:1px solid var(--line)}
+.row .t{font-weight:500}
+.row .d{font-size:12.5px;color:var(--muted);margin-top:1px}
+.row .v{color:var(--muted);font-variant-numeric:tabular-nums;text-align:right}
+
+/* Wijzerplaat */
+.hero{display:grid;gap:20px;padding:22px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:880px){.hero{grid-template-columns:minmax(300px,350px) minmax(0,1fr);align-items:center;padding:30px 34px}}
+.dial{position:relative;width:min(80vw,330px);aspect-ratio:1/1;margin:0 auto}
+.dial svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.dc{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}
+.big{font-size:clamp(48px,14vw,62px);font-weight:600;letter-spacing:-.05em;line-height:1;font-variant-numeric:tabular-nums}
+.big small{font-size:.48em;font-weight:500;color:var(--muted);margin-left:2px;position:relative;top:-.62em}
+.revs{margin-top:8px;font-size:14px;color:var(--muted);font-variant-numeric:tabular-nums}
+.pill{display:inline-flex;align-items:center;gap:7px;margin-top:14px;padding:6px 12px 6px 10px;border-radius:99px;font-size:13px;font-weight:600;
+  background:rgba(255,255,255,.1);box-shadow:inset 0 1px 0 rgba(255,255,255,.18)}
+.dot{width:8px;height:8px;border-radius:50%;background:#8e8e93;transition:background .3s;flex:none}
+.dot.go{background:var(--blue);animation:pulse 1.4s infinite}
+.dot.ok{background:var(--green)}.dot.warn{background:var(--orange)}.dot.bad{background:var(--red)}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(10,132,255,.7)}100%{box-shadow:0 0 0 10px rgba(10,132,255,0)}}
+.stats{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.stat{padding:14px 16px;border-radius:22px;background:rgba(255,255,255,.06);box-shadow:inset 0 1px 0 rgba(255,255,255,.1)}
+.stat span{display:block;font-size:12.5px;color:var(--muted);margin-bottom:2px}
+.stat b{font-size:24px;font-weight:600;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.stat em{font-style:normal;font-size:13px;color:var(--muted);margin-left:4px}
+
+/* Dock */
+.dock{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 16px);transform:translateX(-50%);z-index:20;
+  display:flex;align-items:center;gap:10px;padding:9px;border-radius:99px}
+.dock .ib{width:58px;height:58px}
+.dock .ib svg{width:24px;height:24px}
+.stopb{height:58px;padding:0 32px;font-size:17px}
+.file{display:flex;align-items:center;justify-content:center;min-height:56px;padding:12px 16px;border-radius:20px;cursor:pointer;
+  background:rgba(0,0,0,.22);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.14);color:var(--muted);font-weight:600;text-align:center;overflow-wrap:anywhere}
+.file.ok{color:var(--text);box-shadow:inset 0 0 0 1.5px rgba(100,210,255,.6)}
+.file input{position:absolute;opacity:0;width:1px;height:1px}
+.file:focus-within{outline:2px solid var(--cyan);outline-offset:2px}
+.pw{width:100%;margin-top:10px;padding:14px 16px;border:0;border-radius:16px;background:rgba(0,0,0,.22);color:var(--text);font:inherit;font-size:16px;
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
+.pw:focus{outline:2px solid var(--cyan)}
+.bar{height:8px;margin-top:14px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden}
+.bar[hidden]{display:none}
+.bar i{display:block;height:100%;width:0;border-radius:inherit;background:linear-gradient(90deg,#64d2ff,#0a84ff);transition:width .2s}
+.blebar{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.blebar[hidden]{display:none}
+.conn{display:flex;align-items:center;gap:8px;padding:9px 14px;border-radius:99px;font-size:13px;font-weight:600;white-space:nowrap}
+
+.toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 14px);transform:translate(-50%,-160%);z-index:30;
+  padding:11px 18px;border-radius:99px;font-size:14px;font-weight:600;white-space:nowrap;transition:transform .6s var(--spring)}
+.toast.show{transform:translate(-50%,0)}
+
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition-duration:.01ms!important}}
+</style>
+</head>
+<body>
+<div class="bg" aria-hidden="true"><div class="orb o1"></div><div class="orb o2"></div><div class="orb o3"></div><div class="orb o4"></div></div>
+
+<main class="app">
+  <div class="top">
+    <div><p>NEMA 17 met TMC2208</p><h1>Stepper</h1></div>
+    <div class="glass conn" id="conn" role="status"><i class="dot"></i><span>Verbinden</span></div>
+  </div>
+
+  <div class="grid">
+    <section class="glass card span blebar" id="bleBar" hidden>
+      <div><h2>Verbind met de motor</h2><p class="sub">Zet Bluetooth aan op je telefoon en kies "Stepper" in de lijst.</p></div>
+      <button class="btn pri lg" id="bleBtn">Verbinden via Bluetooth</button>
+    </section>
+    <section class="glass hero span">
+      <div class="dial">
+        <svg viewBox="0 0 300 300" aria-hidden="true">
+          <defs>
+            <linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#64d2ff"/><stop offset="1" stop-color="#0a84ff"/></linearGradient>
+            <radialGradient id="g2" cx="50%" cy="30%" r="70%"><stop offset="0" stop-color="#fff" stop-opacity=".12"/><stop offset="1" stop-color="#fff" stop-opacity=".02"/></radialGradient>
+            <filter id="gl" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="6"/></filter>
+          </defs>
+          <circle cx="150" cy="150" r="134" fill="none" stroke="rgba(255,255,255,.07)" stroke-width="12"/>
+          <circle id="arc" cx="150" cy="150" r="134" fill="none" stroke="url(#g1)" stroke-width="12" stroke-linecap="round" transform="rotate(-90 150 150)"/>
+          <g id="ticks"></g>
+          <circle cx="150" cy="150" r="98" fill="url(#g2)" stroke="rgba(255,255,255,.14)"/>
+          <g id="needle">
+            <circle cx="150" cy="16" r="13" fill="#64d2ff" filter="url(#gl)"/>
+            <circle cx="150" cy="16" r="9.5" fill="#fff"/>
+          </g>
+        </svg>
+        <div class="dc">
+          <div class="big"><span id="deg">0,0</span><small>°</small></div>
+          <div class="revs" id="revs">0,00 omwentelingen</div>
+          <div class="pill"><i class="dot" id="stD"></i><span id="stT">Stil</span></div>
+        </div>
+      </div>
+      <div>
+        <div class="stats">
+          <div class="stat"><span>Snelheid nu</span><b id="sNow">0</b><em>RPM</em></div>
+          <div class="stat"><span>Doel</span><b id="sTgt">–</b><em>graden</em></div>
+          <div class="stat"><span>Positie</span><b id="sPos">0</b><em>stappen</em></div>
+          <div class="stat"><span>Per omwenteling</span><b id="sRes">1.600</b><em>stappen</em></div>
+        </div>
+        <div class="pair mt">
+          <button class="btn" id="bZero">Nullen</button>
+          <button class="btn" id="bHome">Terug naar nul</button>
+        </div>
+        <p class="hint" id="homeH">Nullen: het plaatje loopt langzaam tegen de onderkant. Even brommen is normaal.</p>
+      </div>
+    </section>
+
+    <section class="glass card">
+      <header><div><h2>Stap maken</h2><p class="sub">Draai precies zo ver als je wilt</p></div></header>
+      <div class="seg" id="unit"><button data-v="step">Stappen</button><button data-v="deg">Graden</button><button data-v="rev">Omwentelingen</button></div>
+      <div class="num mt"><button class="btn ib" data-d="-1" aria-label="Minder">−</button><input id="mv" inputmode="decimal" value="90" aria-label="Afstand"><span class="u" id="mvU">°</span><button class="btn ib" data-d="1" aria-label="Meer">+</button></div>
+      <div class="chips" id="mvChips"></div>
+      <p class="hint" id="mvH"></p>
+      <div class="pair mt">
+        <button class="btn lg" id="mL"><svg class="ccw" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Linksom</button>
+        <button class="btn pri lg" id="mR">Rechtsom<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      </div>
+    </section>
+
+    <section class="glass card">
+      <header><div><h2>Snelheid</h2><p class="sub">Topsnelheid bij elke beweging</p></div></header>
+      <div class="readout"><b id="spdV">60</b><span>RPM</span></div>
+      <p class="hint" id="spdH"></p>
+      <input type="range" id="spd" min="0" max="1000" step="1" aria-label="Snelheid">
+      <div class="scale"><span>1 RPM</span><span id="spdMax">1.000 RPM</span></div>
+      <div class="list mt">
+        <div class="row"><div><div class="t">Soepel optrekken</div><div class="d">Optrekken en afremmen voorkomt overgeslagen stappen</div></div><label class="tg"><input type="checkbox" id="sm" aria-label="Soepel optrekken"><span></span></label></div>
+      </div>
+      <div id="accBox">
+        <span class="lbl">Acceleratie</span>
+        <div class="readout sm"><b id="accV">300</b><span>RPM per seconde</span></div>
+        <input type="range" id="acc" min="0" max="1000" step="1" aria-label="Acceleratie">
+        <p class="hint" id="accH"></p>
+      </div>
+    </section>
+
+    <section class="glass card">
+      <header><div><h2>Continu draaien</h2><p class="sub">Tik om te starten, tik nog een keer om af te remmen</p></div></header>
+      <div class="pair">
+        <button class="btn lg" id="cL"><svg class="ccw" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Linksom</button>
+        <button class="btn lg" id="cR">Rechtsom<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      </div>
+      <p class="hint">Houd de pijlen in de balk onderaan ingedrukt om alleen te draaien zolang je drukt. Op een toetsenbord werken de pijltjestoetsen en de spatiebalk.</p>
+    </section>
+
+    <section class="glass card">
+      <header><div><h2>Naar positie</h2><p class="sub">Hoek ten opzichte van het nulpunt</p></div></header>
+      <div class="num"><button class="btn ib" data-d="-1" aria-label="Minder">−</button><input id="gd" inputmode="decimal" value="0" aria-label="Doelhoek"><span class="u">°</span><button class="btn ib" data-d="1" aria-label="Meer">+</button></div>
+      <div class="chips" id="gdChips"></div>
+      <button class="btn pri lg mt full" id="bGo">Ga naar positie</button>
+    </section>
+
+    <section class="glass card">
+      <header><div><h2>Programma</h2><p class="sub" id="aStat">Uit</p></div><label class="tg"><input type="checkbox" id="aOn" aria-label="Programma aan"><span></span></label></header>
+      <span class="lbl">Afstand per beweging</span>
+      <div class="num sm"><button class="btn ib" data-d="-1" aria-label="Minder">−</button><input id="aDeg" inputmode="decimal" aria-label="Graden per beweging"><span class="u">°</span><button class="btn ib" data-d="1" aria-label="Meer">+</button></div>
+      <div class="chips" id="aChips"></div>
+      <span class="lbl">Richting</span>
+      <div class="seg" id="aDir"><button data-v="1">Rechtsom</button><button data-v="-1">Linksom</button></div>
+      <span class="lbl">Patroon</span>
+      <div class="seg" id="aAlt"><button data-v="0">Steeds dezelfde kant</button><button data-v="1">Heen en weer</button></div>
+      <div class="pair">
+        <div><span class="lbl">Elke … seconden</span><div class="num sm"><button class="btn ib" data-d="-1" aria-label="Minder">−</button><input id="aInt" inputmode="decimal" aria-label="Interval"><button class="btn ib" data-d="1" aria-label="Meer">+</button></div></div>
+        <div><span class="lbl">Herhalingen</span><div class="num sm"><button class="btn ib" data-d="-1" aria-label="Minder">−</button><input id="aRep" inputmode="numeric" aria-label="Herhalingen"><button class="btn ib" data-d="1" aria-label="Meer">+</button></div></div>
+      </div>
+      <p class="hint">Bij 0 herhalingen blijft het programma doorgaan tot je op Stop drukt.</p>
+    </section>
+
+    <section class="glass card">
+      <header><div><h2>Driver</h2><p class="sub">TMC2208 met STEP en DIR</p></div></header>
+      <div class="list">
+        <div class="row"><div><div class="t">Driver aan</div><div class="d">Uit laat de as vrij draaien</div></div><label class="tg"><input type="checkbox" id="en" aria-label="Driver aan"><span></span></label></div>
+        <div class="row"><div><div class="t">Loslaten bij stilstand</div><div class="d">Motor blijft koeler, maar houdt zijn positie niet vast</div></div><label class="tg"><input type="checkbox" id="rel" aria-label="Loslaten bij stilstand"><span></span></label></div>
+        <div class="row"><div><div class="t">Richting omkeren</div><div class="d">Als rechtsom eigenlijk linksom draait</div></div><label class="tg"><input type="checkbox" id="inv" aria-label="Richting omkeren"><span></span></label></div>
+      </div>
+      <span class="lbl">Microstepping</span>
+      <div class="seg" id="ms"><button data-v="2">1/2</button><button data-v="4">1/4</button><button data-v="8">1/8</button><button data-v="16">1/16</button></div>
+      <p class="hint" id="msH"></p>
+      <span class="lbl">Motor</span>
+      <div class="seg" id="fs"><button data-v="200">1,8° (200 stappen)</button><button data-v="400">0,9° (400 stappen)</button></div>
+    </section>
+
+    <section class="glass card">
+      <header><div><h2>Verbinding</h2><p class="sub">Adressen waarop deze pagina bereikbaar is</p></div></header>
+      <div class="list">
+        <div class="row"><span class="t">Hotspot</span><span class="v" id="nSta">–</span></div>
+        <div class="row"><span class="t">Eigen netwerk</span><span class="v" id="nAp">–</span></div>
+        <div class="row"><span class="t">Naam</span><span class="v">stepper.local</span></div>
+        <div class="row"><span class="t">Signaal</span><span class="v" id="nRssi">–</span></div>
+        <div class="row"><span class="t">Aan sinds</span><span class="v" id="nUp">–</span></div>
+        <div class="row"><div><div class="t">Lichte weergave</div><div class="d">Zet aan als de pagina traag reageert</div></div><label class="tg"><input type="checkbox" id="lite" aria-label="Lichte weergave"><span></span></label></div>
+      </div>
+    </section>
+    <section class="glass card" id="upd">
+      <header><div><h2>Software bijwerken</h2><p class="sub" id="fwV">Huidige versie: –</p></div></header>
+      <form id="updWifi" onsubmit="return false">
+        <label class="file" id="fileLbl"><input type="file" id="fwFile" accept=".bin"><span id="fwName">Kies het .bin-bestand</span></label>
+        <input class="pw" type="password" id="fwPw" placeholder="Updatewachtwoord" autocomplete="current-password" aria-label="Updatewachtwoord">
+        <div class="bar" id="fwBar" hidden><i id="fwFill"></i></div>
+        <p class="hint" id="fwH">Maak het bestand in de Arduino IDE met Sketch, Export Compiled Binary. Kies het bestand dat eindigt op .ino.bin.</p>
+        <button type="submit" class="btn pri lg full mt" id="fwGo" disabled>Installeren</button>
+      </form>
+      <p class="hint" id="updBle" hidden>Updaten kan alleen via wifi. Open de pagina via het adres van de ESP32, bijvoorbeeld http://192.168.4.1 op het netwerk Stappenmotor.</p>
+    </section>
+  </div>
+</main>
+
+<nav class="glass dock" aria-label="Snelbediening">
+  <button class="btn ib" id="jL" aria-label="Linksom zolang ingedrukt"><svg class="ccw" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+  <button class="btn red stopb" id="bStop"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="3" fill="currentColor"/></svg>Stop</button>
+  <button class="btn ib" id="jR" aria-label="Rechtsom zolang ingedrukt"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+</nav>
+<div class="glass toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+/* Vangnet: laat elke scriptfout zien op de pagina in plaats van stil te falen */
+window.onerror=function(m,s,l){var t=document.getElementById('toast');if(t){t.textContent='Fout in pagina: '+m+' (regel '+l+')';t.className+=' show'}};
+try{if(localStorage.getItem('lite')==='1'||location.search.indexOf('lite')>=0)document.documentElement.className+=' lite'}catch(e){}
+</script>
+<script>
+const $=id=>document.getElementById(id);
+const nf=(n,max=2,min=0)=>Number(n).toLocaleString('nl-NL',{minimumFractionDigits:min,maximumFractionDigits:max});
+const fv=(n,max=3,min=0)=>Number(n).toLocaleString('nl-NL',{minimumFractionDigits:min,maximumFractionDigits:max,useGrouping:false});
+const pn=s=>{const v=parseFloat(String(s).trim().replace(',','.'));return isNaN(v)?0:v};
+const haptic=()=>{try{navigator.vibrate&&navigator.vibrate(8)}catch(e){}};
+let tT;function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(tT);tT=setTimeout(()=>t.classList.remove('show'),2400)}
+
+let S=null,spr=1600,tS=0,online=null,lastSpr=0,curRpm=60,curAcc=300,RMAX=1000;
+const busy={};const touch=id=>busy[id]=performance.now()+1500;
+const free=id=>!(busy[id]>performance.now())&&document.activeElement!==$(id);
+
+/* Verbinding: via wifi (pagina komt van de ESP32) of via Bluetooth (pagina staat online of als bestand) */
+const BLE=location.protocol!=='http:';
+const NUS='6e400001-b5a3-f393-e0a9-e50e24dcca9e',NUS_RX='6e400002-b5a3-f393-e0a9-e50e24dcca9e',NUS_TX='6e400003-b5a3-f393-e0a9-e50e24dcca9e';
+let rxC=null,inbuf='',wq=Promise.resolve();const dec=new TextDecoder();
+function setConn(on){if(on===online)return;online=on;const c=$('conn');
+  c.querySelector('.dot').className='dot '+(on?'ok':'bad');
+  c.querySelector('span').textContent=on?(BLE?'Verbonden via Bluetooth':'Verbonden'):(BLE?'Verbind via Bluetooth':'Geen verbinding');
+  const b=$('bleBar');if(b)b.hidden=!BLE||on}
+async function api(u){try{const r=await fetch(u,{cache:'no-store'});if(!r.ok)throw 0;const j=await r.json();apply(j);setConn(true);return j}
+  catch(e){setConn(false);toast('De ESP32 reageert niet')}}
+function bleWrite(line){if(!rxC){toast('Nog niet verbonden via Bluetooth');return Promise.resolve()}
+  wq=wq.then(()=>rxC.writeValue(new TextEncoder().encode(line+'\n'))).catch(()=>{});return wq}
+function toLine(q){const p=new URLSearchParams(q),a=p.get('a');
+  return a==='move'?'move '+p.get('s'):a==='goto'?'gotos '+p.get('s'):a==='run'?'run '+p.get('d'):a==='enable'?'en '+p.get('on'):a==='auto'?'auto '+p.get('on'):a}
+const cmd=q=>{haptic();return BLE?bleWrite(toLine(q)):api('/cmd?'+q)};
+const setv=(k,v)=>BLE?bleWrite('set '+k+' '+v):api('/set?'+k+'='+encodeURIComponent(v));
+async function poll(){if(BLE)return;const ac=new AbortController(),to=setTimeout(()=>ac.abort(),2500);
+  try{const r=await fetch('/status',{cache:'no-store',signal:ac.signal});apply(await r.json());setConn(true)}catch(e){setConn(false)}
+  clearTimeout(to);setTimeout(poll,document.hidden?2000:(S&&S.mode?150:500))}
+function onLine(l){if(!l)return;if(l[0]==='{'){try{apply(JSON.parse(l))}catch(e){}}else if(l.indexOf('fout')===0)toast(l.slice(6))}
+const IOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const BT=navigator.bluetooth||navigator.webble||null;   // webble: Safari-extensie WebBLE op iPhone
+if(BLE&&!BT){const s=$('bleBar').querySelector('.sub');
+  s.textContent=IOS?'Safari op iPhone kan geen Bluetooth gebruiken. Open deze pagina in de gratis app Bluefy, of zet de Safari-extensie WebBLE aan.':'Deze browser kan geen Bluetooth gebruiken. Open deze pagina in Chrome.'}
+async function bleConnect(){if(!BLE||online)return;
+  if(!BT){toast(IOS?'Open deze pagina in de app Bluefy':'Gebruik Chrome voor Bluetooth');return}
+  try{const dev=await BT.requestDevice({filters:[{services:[NUS]}]});
+    dev.addEventListener('gattserverdisconnected',()=>{rxC=null;setConn(false);toast('Bluetooth-verbinding verbroken')});
+    $('conn').querySelector('span').textContent='Verbinden…';
+    const svc=await (await dev.gatt.connect()).getPrimaryService(NUS);
+    rxC=await svc.getCharacteristic(NUS_RX);const tx=await svc.getCharacteristic(NUS_TX);
+    tx.addEventListener('characteristicvaluechanged',e=>{inbuf+=dec.decode(e.target.value,{stream:true});let i;
+      while((i=inbuf.indexOf('\n'))>=0){const l=inbuf.slice(0,i).trim();inbuf=inbuf.slice(i+1);onLine(l)}});
+    await tx.startNotifications();setConn(true);haptic();await bleWrite('watch 1');await bleWrite('status')}
+  catch(e){rxC=null;online=null;setConn(false);if(e.name!=='NotFoundError')toast('Verbinden mislukt: '+e.message)}}
+if(BLE){$('conn').style.cursor='pointer';$('conn').setAttribute('role','button');$('conn').tabIndex=0;
+  $('conn').onclick=bleConnect;$('bleBtn').onclick=bleConnect}
+
+/* Bouwstenen */
+function seg(id,cb){const el=$(id),th=document.createElement('i');th.className='thumb';el.prepend(th);const bs=[...el.querySelectorAll('button')];
+  const set=(v,fire)=>{v=String(v);let hit=null;bs.forEach(b=>{const on=b.dataset.v===v;b.classList.toggle('on',on);if(on)hit=b});
+    if(hit){th.style.width=hit.offsetWidth+'px';th.style.transform='translateX('+hit.offsetLeft+'px)';th.style.opacity=1}
+    el.dataset.v=v;if(fire&&cb)cb(v)};
+  bs.forEach(b=>b.addEventListener('click',()=>{haptic();touch(id);set(b.dataset.v,true)}));
+  addEventListener('resize',()=>set(el.dataset.v||'',false));return set}
+function num(id,step,cb){const inp=$(id),box=inp.closest('.num');
+  box.querySelectorAll('[data-d]').forEach(b=>b.addEventListener('click',()=>{haptic();touch(id);const s=typeof step==='function'?step():step;
+    const v=Math.round((pn(inp.value)+s*(+b.dataset.d))*1000)/1000;inp.value=fv(v);cb&&cb(v,true)}));
+  inp.addEventListener('focus',()=>{touch(id);setTimeout(()=>inp.select(),0)});
+  inp.addEventListener('input',()=>{touch(id);cb&&cb(pn(inp.value),false)});
+  inp.addEventListener('change',()=>{touch(id);cb&&cb(pn(inp.value),true)});
+  inp.addEventListener('keydown',e=>{if(e.key==='Enter')inp.blur()})}
+function chips(id,list,cb){const el=$(id);el.innerHTML='';list.forEach(([v,l])=>{const b=document.createElement('button');
+  b.className='chip';b.textContent=l;b.onclick=()=>{haptic();cb(v)};el.appendChild(b)})}
+const lg=(v,a,b)=>Math.round((Math.log(v)-Math.log(a))/(Math.log(b)-Math.log(a))*1000);
+const ex=(p,a,b)=>Math.exp(Math.log(a)+(Math.log(b)-Math.log(a))*p/1000);
+const fill=el=>el.style.setProperty('--p',(el.value/el.max*100)+'%');
+const needEn=()=>{if(S&&!S.en){toast('Zet eerst de driver aan');return true}return false};
+
+/* Stap maken */
+let unit='deg';
+const toSteps=(v,u)=>Math.round(u==='step'?v:u==='deg'?v/360*spr:v*spr);
+const fromSteps=(s,u)=>u==='step'?s:u==='deg'?s/spr*360:s/spr;
+const unitSym={step:'stappen',deg:'°',rev:'omw'};
+const chipsFor={step:()=>[1,10,100,spr/4,spr/2,spr],deg:()=>[1,5,15,45,90,180,360],rev:()=>[.25,.5,1,2,5,10]};
+const stepFor={step:1,deg:1,rev:.25};
+function renderMoveChips(){chips('mvChips',chipsFor[unit]().map(v=>[v,fv(v)+(unit==='deg'?'°':'')]),v=>{$('mv').value=fv(v);moveHint()})}
+function moveHint(){const v=pn($('mv').value),s=toSteps(v,unit),h=$('mvH'),deg=s/spr*360;
+  if(s===0){h.className='hint warn';h.textContent=v?'Te klein: de kleinste stap is '+fv(360/spr)+'°':'Vul een afstand in';return}
+  h.className='hint';
+  h.textContent=unit==='step'?'Dat is '+fv(deg)+'°':unit==='deg'?'Dat is '+nf(s,0)+(s===1?' stap':' stappen')+(Math.abs(deg-v)>1e-6?', afgerond naar '+fv(deg)+'°':''):'Dat is '+nf(s,0)+' stappen'}
+const setUnit=seg('unit',u=>{const st=toSteps(pn($('mv').value),unit);unit=u;$('mv').value=fv(Math.round(fromSteps(st,u)*1000)/1000);
+  $('mvU').textContent=unitSym[u];renderMoveChips();moveHint()});
+num('mv',()=>stepFor[unit],()=>moveHint());
+function doMove(d){const s=toSteps(pn($('mv').value),unit);if(!s){toast('Kies een grotere afstand');return}if(needEn())return;cmd('a=move&s='+(s*d))}
+$('mL').onclick=()=>doMove(-1);$('mR').onclick=()=>doMove(1);
+
+/* Snelheid */
+const niceRpm=r=>r<10?Math.round(r*10)/10:Math.round(r);
+const niceAcc=a=>a<100?Math.round(a):Math.round(a/10)*10;
+function spdUI(r){$('spdV').textContent=nf(r,1);$('spdH').textContent=nf(r*spr/60,0)+' stappen per seconde, '+nf(r/60,2)+' omwentelingen per seconde';accHint()}
+function accHint(){$('accH').textContent='Van stilstand naar '+nf(curRpm,1)+' RPM in '+nf(curRpm/curAcc,2)+' seconden'}
+let thS=0,thA=0;
+$('spd').addEventListener('input',e=>{touch('spd');curRpm=niceRpm(ex(+e.target.value,1,RMAX));fill(e.target);spdUI(curRpm);
+  const n=performance.now();if(n-thS>150){thS=n;setv('rpm',curRpm)}});
+$('spd').addEventListener('change',()=>{touch('spd');setv('rpm',curRpm)});
+$('acc').addEventListener('input',e=>{touch('acc');curAcc=niceAcc(ex(+e.target.value,10,10000));fill(e.target);$('accV').textContent=nf(curAcc,0);accHint();
+  const n=performance.now();if(n-thA>150){thA=n;setv('acc',curAcc)}});
+$('acc').addEventListener('change',()=>{touch('acc');setv('acc',curAcc)});
+$('sm').onchange=e=>{haptic();touch('sm');$('accBox').classList.toggle('dis',!e.target.checked);setv('sm',e.target.checked?1:0)};
+
+/* Continu en dock */
+[['cL',-1],['cR',1]].forEach(([id,d])=>$(id).onclick=()=>{if(S&&S.mode===2&&S.rd===d)cmd('a=stop');else if(!needEn())cmd('a=run&d='+d)});
+function hold(id,d){const el=$(id);let on=false;
+  el.addEventListener('pointerdown',e=>{e.preventDefault();if(on||needEn())return;on=true;el.classList.add('pressed');
+    try{el.setPointerCapture(e.pointerId)}catch(_){}cmd('a=run&d='+d)});
+  const end=()=>{if(!on)return;on=false;el.classList.remove('pressed');cmd('a=stop')};
+  ['pointerup','pointercancel','lostpointercapture'].forEach(x=>el.addEventListener(x,end));
+  el.addEventListener('contextmenu',e=>e.preventDefault())}
+hold('jL',-1);hold('jR',1);
+$('bStop').onclick=()=>cmd('a=stop');
+const keys={ArrowLeft:-1,ArrowRight:1};
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;
+  if(keys[e.key]&&!e.repeat){e.preventDefault();if(!needEn())cmd('a=run&d='+keys[e.key])}
+  else if(e.key===' '&&e.target.tagName!=='BUTTON'){e.preventDefault();cmd('a=stop')}});
+addEventListener('keyup',e=>{if(e.target.tagName!=='INPUT'&&keys[e.key])cmd('a=stop')});
+
+/* Positie */
+num('gd',5,null);
+chips('gdChips',[[-90,'−90°'],[0,'0°'],[45,'45°'],[90,'90°'],[180,'180°'],[270,'270°'],[360,'360°'],[720,'720°']],v=>{$('gd').value=fv(v)});
+$('bGo').onclick=()=>{if(!needEn())cmd('a=goto&s='+Math.round(pn($('gd').value)/360*spr))};
+$('bZero').onclick=()=>{if(!needEn())cmd('a=home')};
+let wasHoming=false;
+$('bHome').onclick=()=>{if(!needEn())cmd('a=goto&s=0')};
+
+/* Programma */
+$('aOn').onchange=e=>{touch('aOn');if(e.target.checked&&needEn()){e.target.checked=false;return}cmd('a=auto&on='+(e.target.checked?1:0))};
+num('aDeg',15,(v,c)=>{if(c)setv('aDeg',Math.max(.1,v))});
+chips('aChips',[[45,'45°'],[90,'90°'],[180,'180°'],[360,'360°'],[720,'720°'],[3600,'10 omwentelingen']],v=>{$('aDeg').value=fv(v);touch('aDeg');setv('aDeg',v)});
+const setADir=seg('aDir',v=>setv('aDir',v));
+const setAAlt=seg('aAlt',v=>setv('aAlt',v));
+num('aInt',1,(v,c)=>{if(c)setv('aInt',Math.max(0,v))});
+num('aRep',1,(v,c)=>{if(c)setv('aRep',Math.max(0,Math.round(v)))});
+
+/* Driver */
+$('en').onchange=e=>{haptic();touch('en');cmd('a=enable&on='+(e.target.checked?1:0))};
+$('rel').onchange=e=>{haptic();touch('rel');setv('rel',e.target.checked?1:0)};
+$('inv').onchange=e=>{haptic();touch('inv');setv('inv',e.target.checked?1:0)};
+const MSH={2:'MS1 aan 3,3V en MS2 los',4:'MS1 los en MS2 aan 3,3V',8:'MS1 en MS2 allebei los',16:'MS1 en MS2 allebei aan 3,3V'};
+const setMs=seg('ms',v=>{if(S&&S.mode){toast('Stop eerst de motor');setMs(S.cfg.ms,false);return}$('msH').textContent='Zet op de driver: '+MSH[v];setv('ms',v)});
+const setFs=seg('fs',v=>{if(S&&S.mode){toast('Stop eerst de motor');setFs(S.cfg.fs,false);return}setv('fs',v)});
+
+/* Status verwerken */
+const dur=s=>s<60?s+' seconden':s<3600?Math.floor(s/60)+' minuten':Math.floor(s/3600)+' uur en '+Math.floor(s%3600/60)+' minuten';
+function apply(j){if(!j.cfg){if(!S)return;j=Object.assign({},S,j)}S=j;spr=j.spr;tS=performance.now();const c=j.cfg;
+  if(spr!==lastSpr){lastSpr=spr;renderMoveChips();moveHint()}
+  let st='Stil',cl='dot';
+  if(!j.en){st='Driver uit';cl+=' bad'}
+  else if(j.hp){st='Bezig met nullen';cl+=' go'}
+  else if(j.mode===1){st='Onderweg naar doel';cl+=' go'}
+  else if(j.mode===2){st=j.rd>0?'Draait rechtsom':'Draait linksom';cl+=' go'}
+  else if(j.mode===3){st='Remt af';cl+=' warn'}
+  else if(j.aOn){st='Wacht op volgende beweging';cl+=' ok'}
+  $('stD').className=cl;$('stT').textContent=st;
+  $('bZero').disabled=!!j.hp;
+  $('homeH').textContent=j.hp?'Bezig met nullen. Even brommen tegen de onderkant is normaal.':j.hm?'Genuld: 0 is de onderkant.':'Nog niet genuld. Tik op Nullen: het plaatje loopt langzaam tegen de onderkant.';
+  if(wasHoming&&!j.hp&&j.hm){toast('Genuld');haptic()}
+  wasHoming=!!j.hp;
+  $('sNow').textContent=nf(Math.abs(j.rpm),1);
+  $('sTgt').textContent=j.mode===1?nf(j.tgt/spr*360,1):'–';
+  $('sPos').textContent=nf(j.pos,0);$('sRes').textContent=nf(spr,0);
+  $('cL').classList.toggle('on',j.mode===2&&j.rd<0);$('cR').classList.toggle('on',j.mode===2&&j.rd>0);
+  if(j.max!==RMAX){RMAX=j.max;$('spdMax').textContent=nf(RMAX,0)+' RPM'}
+  if(free('spd')){curRpm=c.rpm;const s=$('spd');s.value=lg(Math.max(1,Math.min(RMAX,c.rpm)),1,RMAX);fill(s);spdUI(c.rpm)}
+  if(free('acc')){curAcc=c.acc;const a=$('acc');a.value=lg(Math.max(10,Math.min(10000,c.acc)),10,10000);fill(a);$('accV').textContent=nf(c.acc,0);accHint()}
+  if(free('sm')){$('sm').checked=!!c.sm;$('accBox').classList.toggle('dis',!c.sm)}
+  if(free('aOn'))$('aOn').checked=!!j.aOn;
+  $('aStat').textContent=j.aOn?('Bezig met beweging '+j.aDone+(c.aRep>0?' van '+c.aRep:'')):'Uit';
+  if(free('aDeg'))$('aDeg').value=fv(c.aDeg);
+  if(free('aInt'))$('aInt').value=fv(c.aInt,2);
+  if(free('aRep'))$('aRep').value=c.aRep;
+  if(free('aDir'))setADir(c.aDir,false);
+  if(free('aAlt'))setAAlt(c.aAlt,false);
+  if(free('en'))$('en').checked=!!j.en;
+  if(free('rel'))$('rel').checked=!!c.rel;
+  if(free('inv'))$('inv').checked=!!c.inv;
+  if(free('ms')){setMs(c.ms,false);$('msH').textContent='Zet op de driver: '+MSH[c.ms]}
+  if(free('fs'))setFs(c.fs,false);
+  $('ms').classList.toggle('dis',!!j.mode);$('fs').classList.toggle('dis',!!j.mode);
+  $('nSta').textContent=j.sta||'Niet verbonden';$('nAp').textContent=j.ap;
+  $('nRssi').textContent=j.sta?(j.rssi>-60?'Sterk':j.rssi>-72?'Goed':'Zwak')+' ('+j.rssi+' dBm)':'–';
+  $('nUp').textContent=dur(j.up);
+  if(j.fw)$('fwV').textContent='Huidige versie: '+j.fw}
+
+/* Software bijwerken */
+let fwFile=null,updating=false;
+if(BLE){$('updWifi').hidden=true;$('updBle').hidden=false}
+function fwHint(t,warn){const e=$('fwH');e.textContent=t;e.className='hint'+(warn?' warn':'')}
+function fwReady(){$('fwGo').disabled=updating||!fwFile||!$('fwPw').value}
+$('fwPw').addEventListener('input',fwReady);
+$('fwFile').addEventListener('change',async e=>{fwFile=null;const f=e.target.files[0];$('fileLbl').classList.remove('ok');
+  if(!f){$('fwName').textContent='Kies het .bin-bestand';fwReady();return}
+  $('fwName').textContent=f.name+' ('+nf(f.size/1048576,2)+' MB)';
+  if(/merged|bootloader|partitions/i.test(f.name)){fwHint('Dit is niet het juiste bestand. Kies het bestand dat eindigt op .ino.bin, zonder merged, bootloader of partitions in de naam.',true);fwReady();return}
+  const b=new Uint8Array(await f.slice(0,1).arrayBuffer());
+  if(b[0]!==0xE9){fwHint('Dit bestand is geen ESP32-programma.',true);fwReady();return}
+  if(f.size>1966080){fwHint('Dit bestand is te groot voor de ESP32 ('+nf(f.size/1048576,2)+' MB, maximaal 1,88 MB).',true);fwReady();return}
+  fwFile=f;$('fileLbl').classList.add('ok');fwHint('Klaar om te installeren. De motor stopt tijdens het bijwerken.');fwReady()});
+$('fwGo').onclick=()=>{if(!fwFile||updating)return;updating=true;fwReady();haptic();
+  const fd=new FormData();fd.append('firmware',fwFile,fwFile.name);
+  const x=new XMLHttpRequest();x.open('POST','/update?pw='+encodeURIComponent($('fwPw').value));
+  $('fwBar').hidden=false;$('fwFill').style.width='0';fwHint('Bezig met uploaden…');
+  x.upload.onprogress=e=>{if(e.lengthComputable){const p=e.loaded/e.total*100;$('fwFill').style.width=p+'%';fwHint('Bezig met uploaden: '+Math.round(p)+'%')}};
+  x.onload=()=>{if(x.status===200){$('fwFill').style.width='100%';fwHint('Geïnstalleerd. De ESP32 start opnieuw op…');waitBack()}
+    else{updating=false;fwReady();fwHint(x.status===403?'Verkeerd wachtwoord. Er is niets veranderd.':(x.responseText||'Installeren mislukt.')+' De oude versie draait nog.',true)}};
+  x.onerror=()=>{updating=false;fwReady();fwHint('De verbinding viel weg tijdens het uploaden. De oude versie draait nog; probeer het opnieuw.',true)};
+  x.send(fd)};
+function waitBack(){let n=0;const t=setInterval(async()=>{n++;
+  try{const r=await fetch('/status',{cache:'no-store'});if(r.ok){clearInterval(t);fwHint('Bijgewerkt. De pagina laadt opnieuw…');setTimeout(()=>location.reload(),800)}}catch(e){}
+  if(n>40){clearInterval(t);fwHint('De ESP32 komt niet terug. Kijk in de Serial Monitor of herlaad de pagina.',true)}},1500)}
+
+/* Wijzerplaat */
+const C=2*Math.PI*134,arc=$('arc'),needle=$('needle'),degEl=$('deg'),revEl=$('revs');arc.style.strokeDasharray=C;
+(()=>{let h='';for(let i=0;i<72;i++){const a=i*5*Math.PI/180,maj=i%18===0,mid=i%6===0,r1=118,r2=maj?104:mid?108:112;
+  h+='<line x1="'+(150+r1*Math.sin(a)).toFixed(1)+'" y1="'+(150-r1*Math.cos(a)).toFixed(1)+'" x2="'+(150+r2*Math.sin(a)).toFixed(1)+'" y2="'+(150-r2*Math.cos(a)).toFixed(1)
+   +'" stroke="rgba(255,255,255,'+(maj?.6:mid?.3:.13)+')" stroke-width="'+(maj?2:1.2)+'" stroke-linecap="round"/>'}$('ticks').innerHTML=h})();
+let disp=null,drawn=null;
+function frame(t){if(S){const base=S.pos/spr*360;let p=base;
+    if(S.mode){p+=S.rpm*6*(t-tS)/1000;if(S.mode===1){const g=S.tgt/spr*360;p=Math.min(Math.max(base,g),Math.max(Math.min(base,g),p))}}
+    if(disp===null||Math.abs(p-disp)>720)disp=p;else disp+=(p-disp)*.2;
+    if(Math.abs(p-disp)<.01)disp=p;
+    if(drawn===null||Math.abs(disp-drawn)>=.01){   // alleen tekenen als er iets veranderd is
+      drawn=disp;const m=((disp%360)+360)%360;
+      needle.setAttribute('transform','rotate('+disp.toFixed(2)+' 150 150)');
+      arc.style.strokeDashoffset=(C*(1-m/360)).toFixed(2);
+      degEl.textContent=fv(m,1,1);revEl.textContent=nf(disp/360,2,2)+' omwentelingen'}}
+  requestAnimationFrame(frame)}
+
+/* Lichte weergave: handmatig, of automatisch als de telefoon het niet bijhoudt */
+const root=document.documentElement;
+function setLite(on,save){root.classList.toggle('lite',on);$('lite').checked=on;if(save)try{localStorage.setItem('lite',on?'1':'0')}catch(e){}}
+$('lite').checked=root.classList.contains('lite');
+$('lite').onchange=e=>{haptic();setLite(e.target.checked,true)};
+(()=>{let saved=null;try{saved=localStorage.getItem('lite')}catch(e){}if(saved!==null||root.classList.contains('lite'))return;
+  const ts=[];const meet=t=>{ts.push(t);if(ts.length<40)return requestAnimationFrame(meet);
+    const d=[];for(let i=1;i<ts.length;i++)d.push(ts[i]-ts[i-1]);d.sort((a,b)=>a-b);
+    if(d[d.length>>1]>34){setLite(true,false);toast('Lichte weergave aangezet voor een vlottere pagina')}};
+  requestAnimationFrame(meet)})();
+
+setUnit('deg',false);renderMoveChips();moveHint();if(BLE)setConn(false);poll();requestAnimationFrame(frame);
+</script>
+</body>
+</html>
